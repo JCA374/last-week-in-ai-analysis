@@ -1,0 +1,5 @@
+["301 episodes, about 350 hours, transcribed on a laptop at about 14x real time; 81 done",
+ "Old episodes carry 2026 ads (3.6 min) full of safety-sounding words; removed before counting",
+ "Labeller choice: Gemini Flash agreed best with the Opus reference (98%) but ran out of quota; Claude Haiku (91%) does the bulk",
+ "First look, 19 episodes from 2020-03 to 2022-02: 48% of talk on risks and harms, mostly bias/surveillance (32%) and regulation (23%); existential risk 0.1%",
+ "Stance when risk comes up: concerned 62%, skeptical 2%"]
