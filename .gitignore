@@ -1,6 +1,6 @@
-audio/
-transcripts/
-data/
+/audio/
+/transcripts/
+/data/
 .venv/
 feed.xml
 feed.xml.tmp
