@@ -9,8 +9,10 @@ from corpus import DATA, segments
 from llm import Paused, ask, claude_ok
 
 MODEL = "claude-haiku-4-5-20251001"
-PRIMARY = (MODEL, False)               # (model, thinking) for every batch; chosen by model_eval.py
-FALLBACK = (MODEL, True)               # for unsure batches (sparse segment marking) and failures
+PRIMARY = ("gemini-3.8-flash-low", False)  # every batch: best agreement with the Opus reference, no Claude usage (model_eval.py)
+FALLBACKS = [("gemini-3.8-flash-medium", False),  # unsure batches (sparse segment marking) and failures, in order;
+             (MODEL, True)]                      # Claude Haiku with thinking is the last resort, under the 90% guard
+SPARSE_LIMIT = 4  # per batch of 20; Gemini shows ~1 per batch normally, the failure mode seen in the eval ~4
 BATCH = 20
 CATS = ["x_risk", "alignment_research", "misuse_security", "societal_harms", "governance_policy"]
 RUBRIC = """You label passages of the AI news podcast "Last Week in AI" (earlier name "Skynet Today") for a study of how the
@@ -111,12 +113,13 @@ def sparse(out, part):
 def run(job):
     ep, key, part, text = job
     err = None
-    for attempt in range(3):
-        model, thinking = PRIMARY if attempt == 0 else FALLBACK
+    for model, thinking in [PRIMARY] + FALLBACKS:
         try:
             out, stats = call(text, part, model=model, thinking=thinking)
-            if sparse(out, part) >= 2 and (model, thinking) != FALLBACK:  # unsure: redo with the fallback
-                out, stats = call(text, part, model=FALLBACK[0], thinking=FALLBACK[1])
+            if sparse(out, part) >= SPARSE_LIMIT and (model, thinking) != FALLBACKS[-1]:
+                err = f"{model}: {sparse(out, part)} sparse chunks"
+                continue  # unsure: try the next model
+            if (model, thinking) != PRIMARY:
                 stats["escalated"] = True
             rec = dict(key=key, t=time.strftime("%Y-%m-%dT%H:%M:%S"), **stats, chunks=out)
             with open(cache_path(ep), "a") as f:
@@ -124,9 +127,9 @@ def run(job):
             return f"ok {ep['name'][:50]} {len(part)} chunks {stats['model']}{' (escalated)' if stats.get('escalated') else ''} {stats['seconds']}s"
         except Paused as ex:
             return f"PAUSED {ex}"
-        except Exception as ex:  # noqa: BLE001 - retried with the fallback, then reported
+        except Exception as ex:  # noqa: BLE001 - next model, then reported
             err = ex
-            time.sleep(5 * (attempt + 1))
+            time.sleep(5)
     return f"FAIL {ep['name'][:50]}: {err}"
 
 def load_labels(ep):
