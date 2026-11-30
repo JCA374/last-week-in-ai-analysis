@@ -104,11 +104,20 @@ def todo(episodes, only=None):
             if key not in have:
                 yield ep, key, part, text
 
+def sparse(out, part):
+    """Chunks that have safety categories but fewer than a third of their segments marked: the no-thinking
+    model sometimes marks one segment per passage instead of all of them (seen in the model eval)."""
+    n = {p["id"]: len(p["seg_ids"]) for p in part}
+    return sum(1 for c in out if c["categories"] and len(c["safety_segments"]) < n[c["chunk_id"]] / 3)
+
 def run(job):
     ep, key, part, text = job
     for attempt in range(3):
         try:
-            out, stats = call(text, part)
+            out, stats = call(text, part, thinking=False)
+            if sparse(out, part) >= 2:  # unsure: redo this batch with thinking on
+                out, stats = call(text, part, thinking=True)
+                stats["escalated"] = True
             rec = dict(key=key, model=MODEL, t=time.strftime("%Y-%m-%dT%H:%M:%S"), **stats, chunks=out)
             with open(cache_path(ep), "a") as f:
                 f.write(json.dumps(rec) + "\n")
