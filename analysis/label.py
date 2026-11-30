@@ -178,6 +178,9 @@ if __name__ == "__main__":
     a = ap.parse_args()
     (DATA / "labels").mkdir(parents=True, exist_ok=True)
     eps = json.loads((DATA / "corpus.json").read_text())["episodes"]
+    order = [l.strip() for l in (DATA.parent / "order.txt").read_text().splitlines() if l.strip() and not l.startswith("#")]
+    rank = {n: i for i, n in enumerate(order)}
+    eps.sort(key=lambda e: rank.get(e["name"], len(rank)))  # same coarse-to-fine order as transcription
     jobs = []
     for j in todo(eps, a.only):
         jobs.append(j)
