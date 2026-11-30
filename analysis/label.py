@@ -68,10 +68,11 @@ def cached_keys(ep):
     p = cache_path(ep)
     return {json.loads(l)["key"] for l in p.read_text().splitlines()} if p.exists() else set()
 
-def call(text, part):
+def call(text, part, model=MODEL, thinking=True, allow_missing=False):
     t0 = time.time()
-    r = subprocess.run(["nice", "-n", "10", "claude", "-p", "--model", MODEL, "--tools", "", "--no-session-persistence",
-                        "--setting-sources", "", "--output-format", "json", "--json-schema", json.dumps(SCHEMA)],
+    extra = [] if thinking else ["--settings", json.dumps({"alwaysThinkingEnabled": False})]
+    r = subprocess.run(["nice", "-n", "10", "claude", "-p", "--model", model, "--tools", "", "--no-session-persistence",
+                        "--setting-sources", "", *extra, "--output-format", "json", "--json-schema", json.dumps(SCHEMA)],
                        input=RUBRIC + "\n\n" + text, capture_output=True, text=True, timeout=600)
     d = json.loads(r.stdout)
     if d.get("is_error"):
@@ -80,7 +81,10 @@ def call(text, part):
     want = [c["id"] for c in part]
     if [c["chunk_id"] for c in out] != want:
         by = {c["chunk_id"]: c for c in out}
-        if set(by) != set(want):
+        if allow_missing and set(by) <= set(want) and by:
+            want = [w for w in want if w in by]
+            part = [p for p in part if p["id"] in by]
+        elif set(by) != set(want):
             raise RuntimeError(f"chunk ids mismatch: got {len(by)} want {len(want)}")
         out = [by[w] for w in want]
     for c, p in zip(out, part):  # keep only segment ids that belong to the chunk
