@@ -4,29 +4,60 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single script, `run.py`, that downloads every episode of the *Last Week in AI* podcast (RSS: `https://rss.art19.com/last-week-in-ai`, ~300 episodes, ~330 h of audio, ~19 GB) and transcribes it locally with faster-whisper.
+Every episode of the *Last Week in AI* podcast (RSS `https://rss.art19.com/last-week-in-ai`, 301 episodes,
+2020-03 → 2026-11, ~350 h) transcribed locally with faster-whisper, labelled per ~75 s chunk by headless Claude,
+and analysed. First analysis: how the hosts talk about AI safety and risk over time. A live site
+(https://jca374.github.io/last-week-in-ai-analysis/, repo `JCA374/last-week-in-ai-analysis`, Pages from
+`main:/docs`) shows progress, a log, quarter-by-quarter summaries, the safety charts and a podcast.
+
+## Running pieces (systemd user units, started with `systemd-run --user --unit=... --same-dir`)
+
+| unit | command | log |
+|---|---|---|
+| `lwai-transcribe` | `.venv/bin/python run.py --model base.en --threads 4 --order order.txt` | `run.log` |
+| `lwai-worker` | `./worker.sh`: corpus → label (Claude Haiku) → aggregate → quarter summaries (Sonnet), every minute | `worker.log`, `worker.err` |
+| `lwai-publish` | `./publish.sh --loop`: `site/build.py` → privacy grep → commit allowlist → push, every 15 min | `publish.log` |
+
+Check: `systemctl --user status lwai-transcribe lwai-worker lwai-publish`. They run as their own units so they
+show up under their own names in system monitors.
 
 ## Commands
 
 ```bash
-.venv/bin/python run.py                      # full run, model small.en
-.venv/bin/python run.py --model base.en      # ~2x faster, less accurate
-.venv/bin/python run.py --limit 1 --keep-audio   # test on the oldest episode
-nohup .venv/bin/python run.py > run.log 2>&1 &   # long background run
+.venv/bin/python run.py --model base.en --threads 4 --order order.txt   # resumable
+.venv/bin/python run.py --limit 1                                       # test
+cd analysis && ../.venv/bin/python corpus.py      # rebuild data/corpus.json (ads, hosts, chunks), prints per episode
+cd analysis && ../.venv/bin/python label.py --max-batches 2             # label a few batches
+.venv/bin/python journal.py insight|decision|note|podcast "title" "text" ["rejected"]   # add to the site log
+./publish.sh                                       # publish once (the only git writer)
 ```
-
-Set up the venv with `python3 -m venv .venv && .venv/bin/pip install faster-whisper`.
 
 ## How it works
 
-- Each run downloads the feed again to `feed.xml` and handles the episodes oldest first. Every episode is named `YYYY-MM-DD_<title-slug>`.
-- The script is resumable. An episode is skipped when `transcripts/<name>.txt` already exists. Downloads go to a `.part` file and transcripts to a `.tmp` file, which are renamed only once complete, so if the script is killed it does not leave half-written outputs.
-- Each MP3 in `audio/` is deleted after its transcript is written, unless you pass `--keep-audio`.
-- The transcript format is a header (`# title`, `# date`, `# enclosure url`), then one `[HH:MM:SS] text` line per Whisper segment.
+- `run.py` reads the local `feed.xml` (`--refresh-feed` re-downloads it atomically), holds `run.lock` (one runner),
+  keeps audio (`--delete-audio` to opt in), writes `transcripts/<name>.txt` then `<name>.json` (segments with
+  logprob, no_speech_prob, compression_ratio; GUID, audio hash, settings). Done = both files exist and the JSON parses.
+- `order.txt` (`analysis/make_order.py`, seed 2026): coarse to fine, one episode per quarter per round, quarters in
+  bit-reversed order, weekly news first.
+- `analysis/corpus.py`: ad mask = sponsor regex + 5-grams shared by 4+ episodes + everything before the show's
+  greeting if ads precede it (pre-roll); Claude's `ad_segments` are added later. Bump `AD_VERSION` on changes.
+- `analysis/label.py`: `claude -p --model claude-haiku-4-5-20251001 --tools "" --setting-sources "" --json-schema`,
+  20 chunks per call, cache `data/labels/<guid>.jsonl` keyed by hash(text, model, rubric, schema). Changing
+  `RUBRIC`/`SCHEMA` invalidates the cache (re-labels everything, ~1000 calls).
+- `analysis/aggregate.py`: safety share = seconds of non-ad speech in safety segments / non-ad speech seconds.
+- `analysis/summarize.py`: quarter cards, rewritten at coverage milestones first / half / complete.
+- Site: hand-written pages in `docs/` + `docs/app.js`; data in `docs/data/*.json` from `site/build.py`.
+  Podcast: `project-podcast` skill (`podcast.conf`); run its publish.sh under `flock publish.lock` so only one git
+  writer runs at a time.
 
 ## Gotchas
 
-- Audio is decoded with an `ffmpeg` subprocess into a 16 kHz mono float32 numpy array, not with faster-whisper's own PyAV decoder. The PyAV version installed from pip fails with `open() got an unexpected keyword argument 'metadata_errors'`. Keep the ffmpeg path unless that is fixed.
-- There is no GPU, so the model runs on CPU (`int8`, 8 threads, `beam_size=1`, VAD filter on). Measured speed for `small.en` is about 3.2× real time (a 44-minute episode in 13.7 minutes). That makes the full archive about 4–5 days of CPU time.
-- Disk space is limited (~46 GB free when this was set up). Keeping all the audio costs about 19 GB.
-- Transcripts include the spoken sponsor ads.
+- Audio is decoded with an `ffmpeg` subprocess, not faster-whisper's PyAV decoder (the pip PyAV fails with
+  `open() got an unexpected keyword argument 'metadata_errors'`).
+- CPU: i5-8250U, 4 cores / 8 threads, no GPU, 7 GB RAM. 4 threads beats 8. base.en ≈ 14× real time, small.en ≈ 5.4×
+  (`bench/results.md`).
+- Art19 inserts **current (2026) ads into old episodes**, 3–5 min, full of "guardrails/governance/evals" wording.
+  The MP3 is 168–299 s longer than the feed's `itunes:duration`; that gap is a check on the ad mask.
+- Never push audio or full transcripts (copyright); `.gitignore` and the `publish.sh` allowlist keep them out.
+  `publish.sh` refuses to push if a published file contains `$USER` or `$HOME`.
+- `systemd` units have no nvm PATH: `worker.sh` adds the nvm bin dir so `claude` is found.

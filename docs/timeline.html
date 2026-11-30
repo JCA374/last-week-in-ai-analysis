@@ -4,8 +4,9 @@
 <div id="qs"></div>
 </main><script src="app.js"></script><script>
 (async()=>{await frame();const qs=await J("quarters");
-document.getElementById("qs").innerHTML=qs.slice().reverse().map(q=>{const s=q.summary;const part=q.labelled<q.episodes;
+const empty=qs.filter(q=>!q.summary).map(q=>q.quarter);
+document.getElementById("qs").innerHTML=qs.slice().reverse().filter(q=>q.summary).map(q=>{const s=q.summary;const part=q.labelled<q.episodes;
 const head=`<h3>${q.quarter}${s?" · "+esc(s.headline):""}</h3><div class="meta"><span class="badge ${part?"part":""}">${q.labelled} of ${q.episodes} episodes</span>${q.safety_share!=null?"safety & risk: <b>"+pct(q.safety_share)+"</b> of non-ad talk":""}${s?" · mood: "+esc(s.mood):""}</div>`;
 if(!s)return `<div class="q empty">${head}<div class="note">Not transcribed and labelled yet.</div></div>`;
-return `<div class="q">${head}<p>${esc(s.where_they_are)}</p><p><b>Safety & risk:</b> ${esc(s.safety_take)}</p><p class="note"><b>Top stories:</b> ${s.top_stories.map(esc).join(" · ")}</p><p class="note"><b>Change:</b> ${esc(s.change_vs_previous)}</p></div>`}).join("");})();
+return `<div class="q">${head}<p>${esc(s.where_they_are)}</p><p><b>Safety & risk:</b> ${esc(s.safety_take)}</p><p class="note"><b>Top stories:</b> ${s.top_stories.map(esc).join(" · ")}</p><p class="note"><b>Change:</b> ${esc(s.change_vs_previous)}</p></div>`}).join("")+(empty.length?`<p class="note">Still waiting for: ${empty.join(", ")}.</p>`:"");})();
 </script></body></html>
