@@ -102,7 +102,9 @@ def call(text, part, model=MODEL, thinking=True, allow_missing=False):
     want = [c["id"] for c in part]
     if [c["chunk_id"] for c in out] != want:
         by = {c["chunk_id"]: c for c in out}
-        if allow_missing and set(by) <= set(want) and by:
+        if allow_missing:  # ids the model garbled are dropped and asked for again by complete()
+            by = {k: v for k, v in by.items() if k in set(want)}
+        if allow_missing and by:
             want = [w for w in want if w in by]
             part = [p for p in part if p["id"] in by]
         elif set(by) != set(want):
