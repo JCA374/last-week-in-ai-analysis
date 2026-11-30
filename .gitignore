@@ -1,0 +1,11 @@
+audio/
+transcripts/
+data/
+.venv/
+feed.xml
+feed.xml.tmp
+*.log
+run.lock
+bench/*.txt
+voice/*/audio/
+__pycache__/
