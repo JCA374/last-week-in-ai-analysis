@@ -7,7 +7,7 @@ from feedmeta import meta, ROOT
 
 TR = ROOT / "transcripts"
 DATA = ROOT / "data"
-AD_VERSION = 2
+AD_VERSION = 3
 
 AD_PAT = re.compile(
     r"(supported by|sponsored by|brought to you by|thank(s| you)? .{0,30}for sponsoring|our sponsor|"
@@ -17,7 +17,7 @@ AD_PAT = re.compile(
 GREETING = re.compile(r"(hello|hi|welcome)\b.{0,40}\b(welcome|last week in ai|skynet today|let's talk ai)|"
                       r"welcome (back )?to (the )?(last week in ai|skynet|let's talk)", re.I)
 HOSTS = {"Andrey": r"\bandr[eé]([iy])?\b|kurenkov|krenkov", "Sharon": r"sharon", "Jeremie": r"jerem(ie|y)",
-         "Daniel": r"daniel", "Gavin": r"gavin", "John": r"\bjon(athan)?\b|\bjohn\b"}
+         "Daniel": r"daniel", "Gavin": r"gavin"}
 
 def words(t):
     return re.findall(r"[a-z0-9']+", t.lower())
@@ -49,34 +49,34 @@ def ad_mask(eps):
             df[g] += 1
     masks = {}
     for e in eps:
-        flag = []
-        for s, g in zip(e["segments"], sh[e["guid"]]):
-            common = len(g) >= 4 and sum(df[x] >= 4 for x in g) / len(g) >= 0.6
-            flag.append(bool(AD_PAT.search(s["text"])) or common)
+        segs = e["segments"]
+        pat = [bool(AD_PAT.search(s["text"])) for s in segs]
+        flag = [p or (len(g) >= 4 and sum(df[x] >= 4 for x in g) / len(g) >= 0.6) for p, g in zip(pat, sh[e["guid"]])]
         # fill gaps of <= 3 segments between flagged segments, if within 45 s
         idx = [i for i, f in enumerate(flag) if f]
         for a, b in zip(idx, idx[1:]):
-            if 1 < b - a <= 4 and e["segments"][b]["start"] - e["segments"][a]["end"] < 45:
+            if 1 < b - a <= 4 and segs[b]["start"] - segs[a]["end"] < 45:
                 for i in range(a, b):
                     flag[i] = True
-        # pre-roll: if ad phrases come before the show's greeting (first 10 min), everything before it is ad
-        for i, seg in enumerate(e["segments"]):
-            if seg["start"] > 600:
-                break
-            if GREETING.search(seg["text"]):
-                if any(flag[:i]):
-                    flag[:i] = [True] * i
-                break
-        # isolated single flags far from other ads are more likely the hosts saying "dot com": keep only runs >= 2
-        keep = set()
-        run = []
+        # keep runs of >= 2 segments that contain a sponsor phrase: repeated text alone is often the show's own
+        # intro/outro, and a lone "dot com" is often the hosts talking
+        keep, run = set(), []
         for i, f in enumerate(flag + [False]):
             if f:
                 run.append(i)
             else:
-                if len(run) >= 2:
+                if len(run) >= 2 and any(pat[j] for j in run):
                     keep.update(run)
                 run = []
+        # pre-roll: if a sponsor phrase comes before the show's greeting (first 10 min), everything before it is ad
+        for i, seg in enumerate(segs):
+            if seg["start"] > 600:
+                break
+            if GREETING.search(seg["text"]):
+                if any(pat[:i]):
+                    keep.update(range(i))
+                keep -= set(range(i, i + 1))
+                break
         masks[e["guid"]] = sorted(keep)
     return masks
 
