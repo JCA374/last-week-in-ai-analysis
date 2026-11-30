@@ -64,6 +64,10 @@ def batches(ep):
         key = hashlib.sha1(json.dumps([text, RUBRIC, SCHEMA]).encode()).hexdigest()[:16]
         yield key, part, text
 
+def old_key(text):
+    """Cache key used before the model became a per-batch choice (labels made then stay valid)."""
+    return hashlib.sha1(json.dumps([text, MODEL, RUBRIC, SCHEMA]).encode()).hexdigest()[:16]
+
 def cache_path(ep):
     return DATA / "labels" / f"{ep['guid'].replace('/', '_')}.jsonl"
 
@@ -95,7 +99,7 @@ def todo(episodes, only=None):
             continue
         have = cached_keys(ep)
         for key, part, text in batches(ep):
-            if key not in have:
+            if key not in have and old_key(text) not in have:
                 yield ep, key, part, text
 
 def sparse(out, part):
@@ -130,7 +134,7 @@ def load_labels(ep):
     p = cache_path(ep)
     if not p.exists():
         return {}
-    keys = {k for k, _, _ in batches(ep)}
+    keys = {k for k, _, _ in batches(ep)} | {old_key(t) for _, _, t in batches(ep)}
     out = {}
     for l in p.read_text().splitlines():
         rec = json.loads(l)
