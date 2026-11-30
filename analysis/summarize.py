@@ -1,10 +1,11 @@
 """Write a "where they are at" summary per quarter with headless Claude (Sonnet), from the chunk summaries
 and labels of that quarter's labelled episodes. Re-written only when the quarter reaches a new coverage
 milestone (1 episode, >= 50 %, 100 %) -> data/quarters/<quarter>.json."""
-import json, subprocess, time
+import json, time
 from corpus import DATA
+from llm import ask
 
-MODEL = "claude-sonnet-5"
+MODEL = "gemini-4-hydrogen-medium"  # Gemini: keeps Claude usage for labelling
 SCHEMA = {"type": "object", "properties": {
     "headline": {"type": "string"},
     "where_they_are": {"type": "string"},
@@ -57,20 +58,16 @@ def run(max_calls=4):
             cov = f"{q['labelled']} of {q['episodes']} episodes"
             prompt = PROMPT.format(cov=cov, q=q["quarter"], share=q["safety_share"], cats=q["cat_share"],
                                    stance=q["stance_minutes"], prev=prev, body=body)
-            r = subprocess.run(["nice", "-n", "10", "claude", "-p", "--model", MODEL, "--tools", "", "--no-session-persistence",
-                                "--setting-sources", "", "--output-format", "json", "--json-schema", json.dumps(SCHEMA)],
-                               input=prompt, capture_output=True, text=True, timeout=900)
             calls += 1
             try:
-                d = json.loads(r.stdout)
-                s = d["structured_output"]
-            except (ValueError, KeyError, TypeError):
-                print(f"FAIL summary {q['quarter']}: {r.stdout[:200]} {r.stderr[:200]}", flush=True)
+                out, stats = ask(prompt, SCHEMA, MODEL, timeout=900)
+            except Exception as ex:  # noqa: BLE001 - logged, retried next round
+                print(f"FAIL summary {q['quarter']}: {str(ex)[:200]}", flush=True)
                 continue
             rec = dict(quarter=q["quarter"], milestone=ms, labelled=q["labelled"], episodes=q["episodes"],
-                       model=MODEL, t=time.strftime("%Y-%m-%dT%H:%M:%S"), cost_usd=d.get("total_cost_usd"), **s)
+                       model=MODEL, t=time.strftime("%Y-%m-%dT%H:%M:%S"), cost_usd=stats["cost_usd"], **out)
             path.write_text(json.dumps(rec))
-            print(f"summary {q['quarter']} ({cov}): {s['headline']}", flush=True)
+            print(f"summary {q['quarter']} ({cov}): {out['headline']}", flush=True)
             old = rec
         if old:
             prev = old["headline"]

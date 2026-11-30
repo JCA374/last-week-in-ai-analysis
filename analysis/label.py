@@ -6,8 +6,11 @@ import argparse, hashlib, json, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from corpus import DATA, segments
+from llm import Paused, ask, claude_ok
 
 MODEL = "claude-haiku-4-5-20251001"
+PRIMARY = (MODEL, False)               # (model, thinking) for every batch; chosen by model_eval.py
+FALLBACK = (MODEL, True)               # for unsure batches (sparse segment marking) and failures
 BATCH = 20
 CATS = ["x_risk", "alignment_research", "misuse_security", "societal_harms", "governance_policy"]
 RUBRIC = """You label passages of the AI news podcast "Last Week in AI" (earlier name "Skynet Today") for a study of how the
@@ -58,7 +61,7 @@ def batches(ep):
         part = ch[i:i + BATCH]
         text = f"Episode: {ep['title']} ({ep['date']})\n\n" + "\n\n".join(
             f"=== chunk {c['id']} ===\n" + "\n".join(f"[{j}] {segs[j]['text']}" for j in c["seg_ids"]) for c in part)
-        key = hashlib.sha1(json.dumps([text, MODEL, RUBRIC, SCHEMA]).encode()).hexdigest()[:16]
+        key = hashlib.sha1(json.dumps([text, RUBRIC, SCHEMA]).encode()).hexdigest()[:16]
         yield key, part, text
 
 def cache_path(ep):
@@ -69,15 +72,8 @@ def cached_keys(ep):
     return {json.loads(l)["key"] for l in p.read_text().splitlines()} if p.exists() else set()
 
 def call(text, part, model=MODEL, thinking=True, allow_missing=False):
-    t0 = time.time()
-    extra = [] if thinking else ["--settings", json.dumps({"alwaysThinkingEnabled": False})]
-    r = subprocess.run(["nice", "-n", "10", "claude", "-p", "--model", model, "--tools", "", "--no-session-persistence",
-                        "--setting-sources", "", *extra, "--output-format", "json", "--json-schema", json.dumps(SCHEMA)],
-                       input=RUBRIC + "\n\n" + text, capture_output=True, text=True, timeout=600)
-    d = json.loads(r.stdout)
-    if d.get("is_error"):
-        raise RuntimeError(str(d.get("result"))[:300])
-    out = d["structured_output"]["chunks"]
+    d, stats = ask(RUBRIC + "\n\n" + text, SCHEMA, model, thinking)
+    out = d["chunks"]
     want = [c["id"] for c in part]
     if [c["chunk_id"] for c in out] != want:
         by = {c["chunk_id"]: c for c in out}
@@ -91,9 +87,7 @@ def call(text, part, model=MODEL, thinking=True, allow_missing=False):
         ok = set(p["seg_ids"])
         c["ad_segments"] = [i for i in c["ad_segments"] if i in ok]
         c["safety_segments"] = [i for i in c["safety_segments"] if i in ok]
-    return out, dict(seconds=round(time.time() - t0, 1), cost_usd=d.get("total_cost_usd"),
-                     in_tokens=d["usage"]["input_tokens"] + d["usage"]["cache_creation_input_tokens"]
-                     + d["usage"]["cache_read_input_tokens"], out_tokens=d["usage"]["output_tokens"])
+    return out, stats
 
 def todo(episodes, only=None):
     for ep in episodes:
@@ -112,19 +106,23 @@ def sparse(out, part):
 
 def run(job):
     ep, key, part, text = job
+    err = None
     for attempt in range(3):
+        model, thinking = PRIMARY if attempt == 0 else FALLBACK
         try:
-            out, stats = call(text, part, thinking=False)
-            if sparse(out, part) >= 2:  # unsure: redo this batch with thinking on
-                out, stats = call(text, part, thinking=True)
+            out, stats = call(text, part, model=model, thinking=thinking)
+            if sparse(out, part) >= 2 and (model, thinking) != FALLBACK:  # unsure: redo with the fallback
+                out, stats = call(text, part, model=FALLBACK[0], thinking=FALLBACK[1])
                 stats["escalated"] = True
-            rec = dict(key=key, model=MODEL, t=time.strftime("%Y-%m-%dT%H:%M:%S"), **stats, chunks=out)
+            rec = dict(key=key, t=time.strftime("%Y-%m-%dT%H:%M:%S"), **stats, chunks=out)
             with open(cache_path(ep), "a") as f:
                 f.write(json.dumps(rec) + "\n")
-            return f"ok {ep['name'][:50]} {len(part)} chunks {stats['seconds']}s ${stats['cost_usd']:.3f}"
-        except Exception as ex:  # noqa: BLE001 - retried, then reported
+            return f"ok {ep['name'][:50]} {len(part)} chunks {stats['model']}{' (escalated)' if stats.get('escalated') else ''} {stats['seconds']}s"
+        except Paused as ex:
+            return f"PAUSED {ex}"
+        except Exception as ex:  # noqa: BLE001 - retried with the fallback, then reported
             err = ex
-            time.sleep(10 * (attempt + 1))
+            time.sleep(5 * (attempt + 1))
     return f"FAIL {ep['name'][:50]}: {err}"
 
 def load_labels(ep):
@@ -154,6 +152,8 @@ if __name__ == "__main__":
         if len(jobs) >= a.max_batches:
             break
     print(f"{len(jobs)} batches to label", flush=True)
+    if not claude_ok() and not PRIMARY[0].startswith("gemini"):
+        sys.exit(0)
     with ThreadPoolExecutor(a.jobs) as pool:
         for msg in pool.map(run, jobs):
             print(msg, flush=True)
