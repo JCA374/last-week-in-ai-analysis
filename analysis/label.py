@@ -25,7 +25,10 @@ For EVERY chunk return:
     misinformation effects, self-driving accidents, concentration of power
   * governance_policy: laws, regulation, executive orders, safety institutes, lab safety policies, export controls,
     lawsuits about AI harms, international agreements
-  Plain capability/product/business/research news WITHOUT a risk or safety angle is NOT safety.
+  Plain capability/product/business/research news WITHOUT a risk or safety angle is NOT safety. In particular,
+  research on what models can or cannot do (reasoning failures, generalization, benchmarks, hallucination as a
+  quality issue) is NOT safety unless the hosts frame it as a risk, harm or safety problem. Antitrust and
+  business-deal regulation counts as governance_policy only when it concerns AI risks or harms.
 - categories: the subset of the five categories above present in safety_segments (empty if none).
 - stance (only meaningful if safety_segments is non-empty, else "none"): how the HOSTS position themselves:
   "concerned" (treat the risk as real/important), "balanced", "skeptical" (downplay the risk, call it hype),

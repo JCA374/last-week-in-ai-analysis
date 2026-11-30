@@ -3,7 +3,7 @@ Resumable: an episode is done when transcripts/<name>.txt and a valid <name>.jso
 Usage: .venv/bin/python run.py [--model small.en] [--threads 4] [--order order.txt] [--limit N]
                                [--refresh-feed] [--delete-audio] [--download-only]"""
 import numpy as np
-import argparse, fcntl, hashlib, json, os, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+import argparse, dataclasses, fcntl, hashlib, json, os, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -31,6 +31,18 @@ def episodes():
 def fmt(t):
     h, r = divmod(int(t), 3600); m, s = divmod(r, 60)
     return f"{h:02d}:{m:02d}:{s:02d}"
+
+def pieces(audio, sr=16000, target=1200, search=30):
+    """Cut points every ~target seconds, each at the quietest 0.5 s within +-search s, so long episodes are
+    transcribed in pieces (whole-episode feature extraction needs several GB for 2 h audio)."""
+    cuts, pos, n = [0], target * sr, len(audio)
+    while pos < n - 60 * sr:
+        lo, hi = max(cuts[-1] + sr, pos - search * sr), min(n, pos + search * sr)
+        win = sr // 2
+        e = np.add.reduceat(audio[lo:hi] ** 2, np.arange(0, hi - lo, win))
+        cuts.append(lo + int(np.argmin(e)) * win)
+        pos = cuts[-1] + target * sr
+    return list(zip(cuts, cuts[1:] + [n]))
 
 def is_done(name):
     txt, js = TR / f"{name}.txt", TR / f"{name}.json"
@@ -107,14 +119,17 @@ def main():
         audio = np.frombuffer(pcm, np.int16).astype(np.float32)
         del pcm
         audio /= 32768.0
-        segs, info = model.transcribe(audio, language="en", vad_filter=True, beam_size=1, initial_prompt=a.initial_prompt)
-        segs = list(segs)
+        segs, duration = [], len(audio) / 16000
+        for lo, hi in pieces(audio):
+            part, _ = model.transcribe(audio[lo:hi], language="en", vad_filter=True, beam_size=1, initial_prompt=a.initial_prompt)
+            off = lo / 16000
+            segs += [dataclasses.replace(s, start=s.start + off, end=s.end + off) for s in part]
         del audio
         tmp = txt.with_suffix(".tmp")
         tmp.write_text(f"# {title}\n# {date}\n# {url}\n\n" + "\n".join(f"[{fmt(s.start)}] {s.text.strip()}" for s in segs) + "\n")
         os.replace(tmp, txt)
         dt = time.time() - t0
-        rec = dict(name=name, guid=guid, title=title, date=date, url=url, duration=info.duration,
+        rec = dict(name=name, guid=guid, title=title, date=date, url=url, duration=duration,
                    audio_sha1=hashlib.sha1(mp3.read_bytes()).hexdigest(), settings=settings,
                    wall_seconds=round(dt, 1), finished=time.strftime("%Y-%m-%dT%H:%M:%S"),
                    segments=[dict(id=i, start=round(s.start, 2), end=round(s.end, 2), text=s.text.strip(),
@@ -124,7 +139,7 @@ def main():
         tmp = js.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(rec))
         os.replace(tmp, js)
-        print(f"[{n}/{len(todo)}] done {name}: {info.duration/60:.0f} min audio in {dt/60:.1f} min ({info.duration/dt:.1f}x)", flush=True)
+        print(f"[{n}/{len(todo)}] done {name}: {duration/60:.0f} min audio in {dt/60:.1f} min ({duration/dt:.1f}x)", flush=True)
         if a.delete_audio:
             mp3.unlink()
 

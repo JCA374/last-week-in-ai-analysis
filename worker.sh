@@ -7,8 +7,8 @@ export PATH="$(dirname "$(ls -d "$HOME"/.nvm/versions/node/*/bin/claude | tail -
 exec 9>../worker.lock; flock -n 9 || { echo "worker already running"; exit 1; }
 while true; do
   nice -n 10 $PY corpus.py > /dev/null
-  $PY label.py --jobs 3 --max-batches 30 | grep -v '^0 batches' | sed "s/^/$(date +%FT%T) /"
+  $PY label.py --jobs 3 --max-batches 30 | grep --line-buffered -v '^0 batches' | sed -u "s/^/$(date +%FT%T) /"
   nice -n 10 $PY aggregate.py > /dev/null
-  $PY summarize.py | sed "s/^/$(date +%FT%T) /"
+  $PY summarize.py | sed -u "s/^/$(date +%FT%T) /"
   sleep 60
 done
