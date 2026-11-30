@@ -63,6 +63,8 @@ def run(max_calls=4):
             try:
                 model = MODEL if gemini_ok() else FALLBACK
                 out, stats = ask(prompt, SCHEMA, model, thinking=False, timeout=900)
+            except Paused:  # Claude usage at the limit: try again after the window resets
+                return
             except Exception as ex:  # noqa: BLE001 - logged, retried next round
                 print(f"FAIL summary {q['quarter']}: {str(ex)[:200]}", flush=True)
                 continue

@@ -61,3 +61,7 @@ cd analysis && ../.venv/bin/python label.py --max-batches 2             # label 
 - Never push audio or full transcripts (copyright); `.gitignore` and the `publish.sh` allowlist keep them out.
   `publish.sh` refuses to push if a published file contains `$USER` or `$HOME`.
 - `systemd` units have no nvm PATH: `worker.sh` adds the nvm bin dir so `claude` is found.
+- Never edit `worker.log`/`run.log` in place (`sed -i`): the running unit keeps writing to the old, deleted file.
+  Restart the unit after any such edit.
+- Labelling stops at 90% of the 5-hour Claude session usage (`analysis/llm.py`, `data/claude_usage.json`);
+  Gemini quota state is in `data/gemini_quota.json`.
