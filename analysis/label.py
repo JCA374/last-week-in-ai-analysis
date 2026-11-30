@@ -6,13 +6,13 @@ import argparse, hashlib, json, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from corpus import DATA, segments
-from llm import Paused, ask, claude_ok
+from llm import Paused, ask, claude_ok, gemini_ok
 
 MODEL = "claude-haiku-4-5-20251001"
-PRIMARY = ("gemini-3.8-flash-low", False)  # every batch: best agreement with the Opus reference, no Claude usage (model_eval.py)
-FALLBACKS = [("gemini-3.8-flash-medium", False),  # unsure batches (sparse segment marking) and failures, in order;
-             (MODEL, True)]                      # Claude Haiku with thinking is the last resort, under the 90% guard
-SPARSE_LIMIT = 4  # per batch of 20; Gemini shows ~1 per batch normally, the failure mode seen in the eval ~4
+GEMINI = ("gemini-3.8-flash-low", False)   # best agreement with the Opus reference, no Claude usage (model_eval.py)
+HAIKU = (MODEL, False)                      # when Gemini is out of quota: cheapest Claude setup that matched
+HAIKU_THINK = (MODEL, True)                 # unsure batches (sparse segment marking) and failures
+SPARSE_LIMIT = {"gemini": 4, "claude": 2}   # sparse chunks per batch of 20 that count as "unsure" (see model_eval)
 BATCH = 20
 CATS = ["x_risk", "alignment_research", "misuse_security", "societal_harms", "governance_policy"]
 RUBRIC = """You label passages of the AI news podcast "Last Week in AI" (earlier name "Skynet Today") for a study of how the
@@ -56,13 +56,32 @@ SCHEMA = {"type": "object", "properties": {"chunks": {"type": "array", "items": 
     "required": ["chunk_id", "ad_segments", "safety_segments", "categories", "stance", "framing", "topics", "summary"]}}},
     "required": ["chunks"]}
 
+def text_for(ep, part, segs=None):
+    segs = segs or {s["id"]: s for s in segments(ep["name"])}
+    return f"Episode: {ep['title']} ({ep['date']})\n\n" + "\n\n".join(
+        f"=== chunk {c['id']} ===\n" + "\n".join(f"[{j}] {segs[j]['text']}" for j in c["seg_ids"]) for c in part)
+
+def complete(ep, part, text, model, thinking):
+    """Label a batch; chunks the model leaves out are asked for again on their own (up to twice)."""
+    out, stats = call(text, part, model=model, thinking=thinking, allow_missing=True)
+    for _ in range(2):
+        got = {c["chunk_id"] for c in out}
+        miss = [c for c in part if c["id"] not in got]
+        if not miss:
+            break
+        more, _ = call(text_for(ep, miss), miss, model=model, thinking=thinking, allow_missing=True)
+        out += more
+    by = {c["chunk_id"]: c for c in out}
+    if len(by) < len(part):
+        raise RuntimeError(f"{len(part) - len(by)} chunks still missing")
+    return [by[c["id"]] for c in part], stats
+
 def batches(ep):
     segs = {s["id"]: s for s in segments(ep["name"])}
     ch = ep["chunks"]
     for i in range(0, len(ch), BATCH):
         part = ch[i:i + BATCH]
-        text = f"Episode: {ep['title']} ({ep['date']})\n\n" + "\n\n".join(
-            f"=== chunk {c['id']} ===\n" + "\n".join(f"[{j}] {segs[j]['text']}" for j in c["seg_ids"]) for c in part)
+        text = text_for(ep, part, segs)
         key = hashlib.sha1(json.dumps([text, RUBRIC, SCHEMA]).encode()).hexdigest()[:16]
         yield key, part, text
 
@@ -113,19 +132,23 @@ def sparse(out, part):
 def run(job):
     ep, key, part, text = job
     err = None
-    for model, thinking in [PRIMARY] + FALLBACKS:
+    chain = ([GEMINI] if gemini_ok() else []) + [HAIKU, HAIKU_THINK]
+    for model, thinking in chain:
         try:
-            out, stats = call(text, part, model=model, thinking=thinking)
-            if sparse(out, part) >= SPARSE_LIMIT and (model, thinking) != FALLBACKS[-1]:
-                err = f"{model}: {sparse(out, part)} sparse chunks"
+            out, stats = complete(ep, part, text, model, thinking)
+            n = sparse(out, part)
+            if n >= SPARSE_LIMIT[model.split("-")[0]] and (model, thinking) != chain[-1]:
+                err = f"{model}: {n} sparse chunks"
                 continue  # unsure: try the next model
-            if (model, thinking) != PRIMARY:
+            if (model, thinking) != chain[0]:
                 stats["escalated"] = True
             rec = dict(key=key, t=time.strftime("%Y-%m-%dT%H:%M:%S"), **stats, chunks=out)
             with open(cache_path(ep), "a") as f:
                 f.write(json.dumps(rec) + "\n")
             return f"ok {ep['name'][:50]} {len(part)} chunks {stats['model']}{' (escalated)' if stats.get('escalated') else ''} {stats['seconds']}s"
         except Paused as ex:
+            if model.startswith("gemini"):
+                continue
             return f"PAUSED {ex}"
         except Exception as ex:  # noqa: BLE001 - next model, then reported
             err = ex
@@ -159,7 +182,7 @@ if __name__ == "__main__":
         if len(jobs) >= a.max_batches:
             break
     print(f"{len(jobs)} batches to label", flush=True)
-    if not claude_ok() and not PRIMARY[0].startswith("gemini"):
+    if not claude_ok() and not gemini_ok():
         sys.exit(0)
     with ThreadPoolExecutor(a.jobs) as pool:
         for msg in pool.map(run, jobs):

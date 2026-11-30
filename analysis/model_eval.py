@@ -18,6 +18,10 @@ SETUPS = {               # name: (model, thinking)
     "haiku": ("claude-haiku-4-5-20251001", False),
     "haiku_2": ("claude-haiku-4-5-20251001", False),
     "haiku_think": ("claude-haiku-4-5-20251001", True),
+    "gemini_flash_low": ("gemini-3.8-flash-low", False),
+    "gemini_flash_low_2": ("gemini-3.8-flash-low", False),
+    "gemini_flash_high": ("gemini-3.8-flash-high", False),
+    "gemini_hydrogen_low": ("gemini-4-hydrogen-low", False),
 }
 OUT = DATA / "model_eval"
 
@@ -26,6 +30,11 @@ def era(q):
 
 def sample():
     eps = json.loads((DATA / "corpus.json").read_text())["episodes"]
+    frozen = OUT / "sample.json"
+    if frozen.exists():  # the sample is fixed once drawn, so every setup is judged on the same chunks
+        ids = json.loads(frozen.read_text())
+        by = {c["id"]: (e, c) for e in eps for c in e["chunks"]}
+        return [by[i] for i in ids if i in by], {}
     cells = defaultdict(list)
     for e in eps:
         L = load_labels(e)
@@ -37,6 +46,8 @@ def sample():
     out = []
     for k in sorted(cells):
         out += rng.sample(cells[k], min(N_PER_CELL, len(cells[k])))
+    OUT.mkdir(parents=True, exist_ok=True)
+    frozen.write_text(json.dumps([c["id"] for _, c in out]))
     return out, {f"{k[0]} / {'safety' if k[1] else 'not'}": len(v) for k, v in cells.items()}
 
 def batches(items):

@@ -3,9 +3,10 @@ and labels of that quarter's labelled episodes. Re-written only when the quarter
 milestone (1 episode, >= 50 %, 100 %) -> data/quarters/<quarter>.json."""
 import json, time
 from corpus import DATA
-from llm import ask
+from llm import Paused, ask, gemini_ok
 
-MODEL = "gemini-4-hydrogen-medium"  # Gemini: keeps Claude usage for labelling
+MODEL = "gemini-4-hydrogen-medium"  # Gemini when it has quota (keeps Claude usage free) ...
+FALLBACK = "claude-sonnet-5"         # ... else Sonnet without thinking: published prose, ~80 calls in total
 SCHEMA = {"type": "object", "properties": {
     "headline": {"type": "string"},
     "where_they_are": {"type": "string"},
@@ -60,12 +61,13 @@ def run(max_calls=4):
                                    stance=q["stance_minutes"], prev=prev, body=body)
             calls += 1
             try:
-                out, stats = ask(prompt, SCHEMA, MODEL, timeout=900)
+                model = MODEL if gemini_ok() else FALLBACK
+                out, stats = ask(prompt, SCHEMA, model, thinking=False, timeout=900)
             except Exception as ex:  # noqa: BLE001 - logged, retried next round
                 print(f"FAIL summary {q['quarter']}: {str(ex)[:200]}", flush=True)
                 continue
             rec = dict(quarter=q["quarter"], milestone=ms, labelled=q["labelled"], episodes=q["episodes"],
-                       model=MODEL, t=time.strftime("%Y-%m-%dT%H:%M:%S"), cost_usd=stats["cost_usd"], **out)
+                       model=stats["model"], t=time.strftime("%Y-%m-%dT%H:%M:%S"), cost_usd=stats["cost_usd"], **out)
             path.write_text(json.dumps(rec))
             print(f"summary {q['quarter']} ({cov}): {out['headline']}", flush=True)
             old = rec
