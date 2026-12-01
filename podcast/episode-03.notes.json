@@ -1,0 +1,5 @@
+["Problem: 18,000 minutes; coding all with a language model ~15M tokens; keyword search misses 35% of risk talk, mostly in the early years",
+ "Coder chosen by test: 7 setups vs Claude Opus on 100 random minutes; Claude Haiku as good as 4x pricier models on amount, weak on tone",
+ "Free classifier (TF-IDF + logistic regression) trained on 64 coded episodes; off by ~6.5 points per quarter on unseen episodes, always too low",
+ "Difference estimator: 50 random minutes per quarter coded by the language model correct the classifier; unbiased, error bars ~20% narrower; ~1M tokens total",
+ "Correction: context effect of +15 points (same 360 minutes coded in vs out of context); consistent coding gives 46% before vs 47% after ChatGPT; finding stands, level is an upper end"]
