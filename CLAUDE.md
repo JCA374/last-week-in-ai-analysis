@@ -63,5 +63,5 @@ cd analysis && ../.venv/bin/python label.py --max-batches 2             # label 
 - `systemd` units have no nvm PATH: `worker.sh` adds the nvm bin dir so `claude` is found.
 - Never edit `worker.log`/`run.log` in place (`sed -i`): the running unit keeps writing to the old, deleted file.
   Restart the unit after any such edit.
-- Labelling stops at 90% of the 5-hour Claude session usage (`analysis/llm.py`, `data/claude_usage.json`);
+- Labelling stops at 70% of the 5-hour Claude session usage (`analysis/llm.py`, `data/claude_usage.json`);
   Gemini quota state is in `data/gemini_quota.json`.
