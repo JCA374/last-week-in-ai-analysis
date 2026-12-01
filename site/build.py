@@ -119,6 +119,9 @@ def main():
                   worker_alive=(ROOT / "worker.log").exists() and time.time() - (ROOT / "worker.log").stat().st_mtime < 900,
                   insights=auto_insights(metrics),
                   podcast=jload(DOCS / "data" / "podcast.json", {}).get("episodes", [])[:1])
+    est = jload(ROOT / "data" / "estimates.json", None)
+    if est:
+        (OUT / "estimates.json").write_text(json.dumps(est))
     for name, obj in (("status", status), ("quarters", quarters), ("episodes", eps), ("log", events(feed)[:500])):
         (OUT / f"{name}.json").write_text(json.dumps(obj))
     return status
