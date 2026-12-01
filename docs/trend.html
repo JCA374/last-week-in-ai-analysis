@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The finding</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+.big{font-size:19px;line-height:1.5}.find{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:12px 14px;margin:10px 0}
+.find b{display:block;font-size:17px;margin-bottom:2px}.num{font-variant-numeric:tabular-nums}
+.step{display:grid;grid-template-columns:34px 1fr;gap:10px;margin:12px 0}.step .n{width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+@media (prefers-color-scheme:dark){.step .n{color:#141416}}
+td.r,th.r{text-align:right}
+</style></head><body><header></header><main class="wrap">
+<h1>Six years of an AI podcast: the risk talk didn't grow, it changed</h1>
+<p class="lede big">How much do the hosts of <i>Last Week in AI</i> talk about the risks of AI, and has that changed since ChatGPT? We measured every quarter from March 2020 to November 2026, with error bars, using a method from survey statistics. The short answer: the <b>share</b> of talk about risk stayed the same, but the <b>kind</b> of risk the hosts discuss changed completely.</p>
+
+<h2>Three findings</h2>
+<div id="finds"></div>
+
+<div class="chartbox"><b>1. Share of talk about AI safety and risk, per quarter</b>
+<div class="note">Dots: estimate for the quarter. Bars: 95% confidence interval (if we repeated the random sample many times, 95 of 100 such intervals would contain the true value). Dashed lines: events.</div>
+<div class="h"><canvas id="c1"></canvas></div></div>
+
+<div class="chartbox"><b>2. Which kind of risk, per year (share of all talk)</b>
+<div class="note">A passage can belong to more than one kind, so the lines can add up to more than the total. Shaded: 95% interval.</div>
+<div class="h"><canvas id="c2"></canvas></div></div>
+<div class="tablewrap"><table id="mixtab"></table></div>
+
+<div class="chartbox"><b>3. Minutes of risk talk per episode</b>
+<div class="note">Episodes grew from about half an hour to about an hour and a half, so the same share means three times as many minutes.</div>
+<div class="h"><canvas id="c3"></canvas></div></div>
+
+<div class="chartbox"><b>4. How the hosts sound when risk comes up</b>
+<div class="note">Share of the risk talk in each year, by stance. "Just reporting" = describing news without taking a position.</div>
+<div class="h"><canvas id="c4"></canvas></div></div>
+
+<h2>How it was measured, in plain words</h2>
+<div class="step"><div class="n">1</div><div><b>Every episode, as text.</b> All 301 episodes (about 350 hours) were downloaded from the public feed and transcribed on a laptop with Whisper, an open speech-recognition model. Adverts were removed, including the 2026 ads that the podcast host now inserts into old episodes. The text was cut into about 18,000 one-minute passages.</div></div>
+<div class="step"><div class="n">2</div><div><b>A codebook.</b> "Talk about AI safety and risk" means talk about risks, harms or safety of AI, or about governing them, in five kinds: existential or catastrophic risk; technical safety research ("alignment"); misuse and security (deepfakes, weapons, fraud); societal harms (bias, surveillance, jobs, copyright); governance and policy. Product, business and research news without a risk angle does not count. The full codebook is in <a href="https://github.com/JCA374/last-week-in-ai-analysis/blob/main/analysis/label.py">the code</a>.</div></div>
+<div class="step"><div class="n">3</div><div><b>A coder that is checked.</b> A language model (Claude Haiku) applies the codebook, sentence by sentence. It was first tested on 100 passages against a much stronger model (Claude Opus) as the reference: they agree on 91% of passages and on the total amount of risk talk within 1%. Stance is harder: they agree on about two thirds.</div></div>
+<div class="step"><div class="n">4</div><div><b>A random sample, not every minute.</b> Coding all 18,000 minutes with a language model was too expensive. Instead, <b>50 minutes were drawn at random from each quarter</b> (1,389 in total) and coded. This is the same logic as an opinion poll: a random sample of 50 gives an estimate with a known margin of error.</div></div>
+<div class="step"><div class="n">5</div><div><b>A cheap model makes the sample go further.</b> A simple word-based classifier, trained on earlier coded episodes and run for free on every minute, gives a rough guess for the whole quarter. The random sample then measures how wrong that guess is, and the estimate is corrected by exactly that amount. Statisticians call this a <i>difference estimator</i> (recently also <i>prediction-powered inference</i>). The correction makes the result unbiased even though the cheap classifier is poor on its own (it underestimates risk talk by about a third); it only narrows the error bars, by about a fifth here.</div></div>
+<div class="step"><div class="n">6</div><div><b>Error bars on everything.</b> Each quarter has a 95% interval of about ±10 points. Pooling quarters narrows it: about ±5 points for a year, about ±3 points for the two eras before and after ChatGPT.</div></div>
+
+<h2>What this can and cannot tell you</h2>
+<ul class="ins">
+<li><b>It measures what is said, not who says it.</b> The transcripts have no speaker labels, so stance describes the conversation, not one host.</li>
+<li><b>The hosts changed.</b> The early show was hosted by AI PhD students (Andrey Kurenkov, Sharon Zhou, with Daniel Bashir often standing in). From 2023 Andrey co-hosts with Jeremie Harris, who works on AI national security. That change happens at the same time as ChatGPT, so this analysis cannot say whether the shift in topics comes from the news or from the hosts. Probably both.</li>
+<li><b>The format changed.</b> Weekly news episodes went from about 30 to about 95 minutes and cover many more stories, including more research papers.</li>
+<li><b>The coder is a model.</b> It was checked against a stronger model, not against human coders. A human check of a sample is a natural next step for anyone citing these numbers.</li>
+<li><b>The definition is broad on purpose.</b> If you count only existential risk and alignment research, the story is a rise from about 3% to about 24% of talk; if you count only bias and surveillance, a fall from 30% to 6%. The categories are reported separately for this reason.</li>
+<li><b>Transcription errors.</b> Whisper mishears some names; the coder works on meaning, so this matters little for the numbers.</li>
+</ul>
+
+<h2>Numbers behind the charts</h2>
+<div class="tablewrap"><table id="qtab"></table></div>
+<p class="note">Data: <a href="data/estimates.json">estimates.json</a> (all estimates, standard errors, sample sizes). Code: <a href="https://github.com/JCA374/last-week-in-ai-analysis/blob/main/analysis/estimate.py">analysis/estimate.py</a>. The random sample is frozen with a fixed seed, so the result can be reproduced. Transcripts and audio are not published.</p>
+</main><script src="app.js"></script><script>
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const P=(x,d=0)=>(x*100).toFixed(d)+"%";
+const EVENTS=[["2022-11-30","ChatGPT"],["2023-03-29","Pause letter"],["2023-11-17","OpenAI board crisis"],["2024-09-29","SB 1047 vetoed"],["2025-01-20","DeepSeek R1"]];
+const qx=q=>{const[y,n]=q.split("-Q");return +y+(n-0.5)/4};
+const ev={id:"ev",afterDraw(c){if(!c.options.ev)return;const x=c.scales.x,a=c.chartArea,g=c.ctx;g.save();g.setLineDash([4,4]);g.strokeStyle=css("--mute");g.fillStyle=css("--mute");g.font="11px system-ui";
+EVENTS.forEach(([d,l])=>{const t=new Date(d),v=t.getFullYear()+(t.getMonth()+t.getDate()/31)/12,px=x.getPixelForValue(v);if(px<a.left||px>a.right)return;g.beginPath();g.moveTo(px,a.top);g.lineTo(px,a.bottom);g.stroke();g.save();g.translate(px+3,a.top+4);g.rotate(Math.PI/2);g.fillText(l,0,0);g.restore()});g.restore()}};
+const whisk={id:"whisk",afterDatasetsDraw(c){const g=c.ctx,y=c.scales.y;c.data.datasets.forEach((ds,i)=>{if(!ds.ci)return;const m=c.getDatasetMeta(i);g.save();g.strokeStyle=ds.borderColor;g.lineWidth=1.5;
+m.data.forEach((pt,j)=>{const ci=ds.ci[j];if(!ci)return;g.beginPath();g.moveTo(pt.x,y.getPixelForValue(ci[0]));g.lineTo(pt.x,y.getPixelForValue(ci[1]));g.stroke()});g.restore()})}};
+Chart.register(ev,whisk);
+(async()=>{await frame();Chart.defaults.color=css("--mute");Chart.defaults.font.family="system-ui";
+const d=await J("estimates");const C=["--c1","--c2","--c3","--c4","--c5"].map(css);
+const B=d.before_chatgpt,A=d.after_chatgpt,mb=d.mix["before ChatGPT"],ma=d.mix["after ChatGPT"];
+const f=(t,x)=>`<div class="find"><b>${t}</b>${x}</div>`;
+document.getElementById("finds").innerHTML=
+f(`The share stayed flat: ${P(B.share)} before ChatGPT, ${P(A.share)} after.`,`About ${P((B.share+A.share)/2,0)} of everything the hosts say is about the risks, harms or governance of AI, in 2020 as in 2026. The difference between the eras is ${(d.change.diff*100).toFixed(1)} points, well inside the margin of error (95% interval ±${(1.96*d.change.se*100).toFixed(1)} points). Over all 28 quarters the trend is ${(d.trend_per_year.slope*100).toFixed(1)} ± ${(d.trend_per_year.se*100).toFixed(1)} points per year: no measurable change.`)+
+f(`The kind of risk flipped: from bias and surveillance to alignment and catastrophe.`,`Before ChatGPT, societal harms such as bias, facial recognition and surveillance took ${P(mb.cats.societal_harms[0])} of all talk; after, ${P(ma.cats.societal_harms[0])}. Technical safety research ("alignment") went from ${P(mb.cats.alignment_research[0])} to ${P(ma.cats.alignment_research[0])}, and existential or catastrophic risk from ${P(mb.cats.x_risk[0],1)} to ${P(ma.cats.x_risk[0],1)}. Governance (${P(mb.cats.governance_policy[0])} → ${P(ma.cats.governance_policy[0])}) and misuse (${P(mb.cats.misuse_security[0])} → ${P(ma.cats.misuse_security[0])}) hardly moved.`)+
+f(`Three times as many minutes, and a cooler tone.`,`Because episodes grew from about ${Math.round(mb.hours_per_episode*60)} to about ${Math.round(ma.hours_per_episode*60)} minutes, risk talk per episode went from about ${Math.round(mb.safety_minutes_per_episode)} to about ${Math.round(ma.safety_minutes_per_episode)} minutes. When risk comes up, the hosts sounded concerned in ${P(mb.stance.concerned[0])} of it before ChatGPT and ${P(ma.stance.concerned[0])} after, while plain reporting without a view doubled (${P(mb.stance.neutral_report[0])} → ${P(ma.stance.neutral_report[0])}). In 2026 the concerned tone is back at ${P(d.mix["2026"].stance.concerned[0])}.`);
+const Q=d.quarters.filter(q=>q.share!=null);
+const lin={type:"linear",ticks:{callback:v=>Number.isInteger(v)?v:"",stepSize:1},grid:{color:css("--line")}};
+const pc={ticks:{callback:v=>Math.round(v*100)+"%"},beginAtZero:true,grid:{color:css("--line")}};
+new Chart(c1,{type:"line",data:{datasets:[{label:"Share of talk",data:Q.map(q=>({x:qx(q.quarter),y:q.share})),ci:Q.map(q=>q.ci),borderColor:C[0],backgroundColor:C[0],showLine:false,pointRadius:4}]},
+options:{ev:1,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${Q[c.dataIndex].quarter}: ${P(c.raw.y)} (95% CI ${P(Q[c.dataIndex].ci[0])}–${P(Q[c.dataIndex].ci[1])})`}}},scales:{x:{...lin,min:2020,max:2027},y:{...pc,max:1}}}});
+const Y=Object.keys(d.years),cats=["societal_harms","governance_policy","alignment_research","misuse_security","x_risk"],cn=["Societal harms (bias, surveillance…)","Governance & policy","Alignment & safety research","Misuse & security","Existential / catastrophic"];
+new Chart(c2,{type:"line",data:{labels:Y,datasets:cats.map((k,i)=>({label:cn[i],data:Y.map(y=>d.mix[y].cats[k]?.[0]),ci:Y.map(y=>{const v=d.mix[y].cats[k];return v?[v[0]-1.96*v[1],v[0]+1.96*v[1]]:null}),borderColor:C[i],backgroundColor:C[i],tension:.25}))},options:{maintainAspectRatio:false,scales:{y:pc}}});
+const row=(k,i)=>{const b=mb.cats[k],a=ma.cats[k];return `<tr><td>${cn[i]}</td><td class="r num">${P(b[0],1)} ± ${(1.96*b[1]*100).toFixed(1)}</td><td class="r num">${P(a[0],1)} ± ${(1.96*a[1]*100).toFixed(1)}</td></tr>`};
+document.getElementById("mixtab").innerHTML=`<tr><th>Share of all talk (95% interval)</th><th class="r">before ChatGPT (2020–Q3 2022)</th><th class="r">after (Q4 2022–2026)</th></tr><tr><td><b>All risk & safety talk</b></td><td class="r num"><b>${P(B.share,1)}</b> ± ${(1.96*B.se*100).toFixed(1)}</td><td class="r num"><b>${P(A.share,1)}</b> ± ${(1.96*A.se*100).toFixed(1)}</td></tr>`+cats.map(row).join("");
+new Chart(c3,{type:"bar",data:{labels:Y,datasets:[{label:"Minutes of risk talk per episode",data:Y.map(y=>d.mix[y].safety_minutes_per_episode),backgroundColor:C[0]},{label:"Episode length (min)",data:Y.map(y=>Math.round(d.mix[y].hours_per_episode*60)),backgroundColor:C[1]+"66"}]},options:{maintainAspectRatio:false,scales:{y:{beginAtZero:true}}}});
+const st=["concerned","balanced","neutral_report","skeptical"],sn=["Concerned","Balanced","Just reporting","Skeptical of the risk"];
+new Chart(c4,{type:"bar",data:{labels:Y,datasets:st.map((k,i)=>({label:sn[i],data:Y.map(y=>d.mix[y].stance[k]?.[0]??0),backgroundColor:C[i]}))},options:{maintainAspectRatio:false,scales:{x:{stacked:true},y:{...pc,stacked:true,max:1}}}});
+document.getElementById("qtab").innerHTML=`<tr><th>quarter</th><th class="r">episodes</th><th class="r">hours</th><th class="r">sample</th><th class="r">risk share</th><th class="r">95% interval</th><th class="r">cheap classifier alone</th></tr>`+
+d.quarters.map(q=>`<tr><td>${q.quarter}</td><td class="r">${q.episodes}</td><td class="r">${q.hours}</td><td class="r">${q.sample_labelled}</td><td class="r num">${q.share!=null?P(q.share,1):"–"}</td><td class="r num">${q.ci?P(q.ci[0])+"–"+P(q.ci[1]):"–"}</td><td class="r num">${P(q.classifier_only,1)}</td></tr>`).join("");})();
+</script></body></html>
