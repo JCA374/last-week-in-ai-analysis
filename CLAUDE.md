@@ -46,6 +46,10 @@ cd analysis && ../.venv/bin/python label.py --max-batches 2             # label 
   `RUBRIC`/`SCHEMA` invalidates the cache (re-labels everything, ~1000 calls).
 - `analysis/aggregate.py`: safety share = seconds of non-ad speech in safety segments / non-ad speech seconds.
 - `analysis/summarize.py`: quarter cards, rewritten at coverage milestones first / half / complete.
+- `analysis/estimate.py`: the headline numbers. Free TF-IDF classifier on every chunk (cross-fitted) + frozen random
+  sample of 50 chunks per quarter labelled by Claude (`data/sample.json`, seed 2026) -> difference estimator with
+  SE and 95% CI -> `data/estimates.json` -> tab "The finding" (`docs/trend.html`). Full-episode labelling is paused
+  (`PAUSE_CLAUDE`); its labels only train the classifier.
 - Site: hand-written pages in `docs/` + `docs/app.js`; data in `docs/data/*.json` from `site/build.py`.
   Podcast: `project-podcast` skill (`podcast.conf`); run its publish.sh under `flock publish.lock` so only one git
   writer runs at a time.
