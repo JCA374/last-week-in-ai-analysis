@@ -94,11 +94,17 @@ def sample():
 SL = DATA / "sample_labels.jsonl"
 RKEY = hashlib.sha1(json.dumps([RUBRIC, SCHEMA]).encode()).hexdigest()[:12]
 
-def sample_labels():
+def sample_labels(one_coder=True):
     """chunk id -> Claude label for sampled chunks: from the full-episode cache or the sample cache."""
     smp = json.loads((DATA / "sample.json").read_text())["quarters"]
     want = {c for ids in smp.values() for c in ids}
     out = {}
+    if one_coder:  # only the sample's own coding setup (minutes out of context, mixed episodes)
+        for line in SL.read_text().splitlines() if SL.exists() else []:
+            r = json.loads(line)
+            if r["rubric"] == RKEY:
+                out.update({c["chunk_id"]: c for c in r["chunks"] if c["chunk_id"] in want})
+        return want, out
     for e in corpus():
         if any(c["id"] in want for c in e["chunks"]):
             for cid, l in load_labels(e).items():
@@ -112,7 +118,7 @@ def sample_labels():
     return want, out
 
 def label_sample(max_batches=10**9):
-    want, have = sample_labels()
+    want, have = sample_labels(one_coder=True)
     todo = sorted(want - set(have))
     print(f"sample: {len(want)} chunks, {len(have)} already labelled, {len(todo)} to label", flush=True)
     eps = {e["guid"]: e for e in corpus()}

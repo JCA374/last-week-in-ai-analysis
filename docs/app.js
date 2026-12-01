@@ -1,5 +1,5 @@
 // Shared: navigation, status strip, data loading. Every number comes from data/*.json (site/build.py).
-const PAGES=[["index.html","Overview"],["trend.html","The finding"],["log.html","Log"],["timeline.html","Timeline"],["safety.html","Safety & risk"],["data.html","The data"],["podcast/index.html","Podcast"]];
+const PAGES=[["index.html","Overview"],["trend.html","The finding"],["method.html","Method"],["log.html","Log"],["timeline.html","Timeline"],["safety.html","Safety & risk"],["data.html","The data"],["podcast/index.html","Podcast"]];
 const BASE=location.pathname.includes("/podcast/")?"../":"";
 async function J(n){const r=await fetch(BASE+"data/"+n+".json?"+Date.now());return r.json()}
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}

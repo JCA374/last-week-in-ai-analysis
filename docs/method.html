@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Method</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+.big{font-size:19px;line-height:1.5}
+.step{display:grid;grid-template-columns:34px 1fr;gap:10px;margin:16px 0}.step .n{width:28px;height:28px;border-radius:50%;background:var(--acc2);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+@media (prefers-color-scheme:dark){.step .n{color:#141416}}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.words span{border-radius:999px;padding:2px 10px;font-size:14px;border:1px solid var(--line)}
+.words.pos span{background:color-mix(in srgb,var(--c1) 18%,transparent)}.words.neg span{background:color-mix(in srgb,var(--c2) 18%,transparent)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+td.r,th.r{text-align:right}.num{font-variant-numeric:tabular-nums}
+</style></head><body><header></header><main class="wrap">
+<h1>How we built our own measuring tool</h1>
+<p class="lede big">Reading 350 hours of talk by hand is out of reach for most newsrooms and research projects. Having a large language model read it all is expensive too. This page shows a middle way, step by step: a big model teaches a small free one, a random sample keeps both honest, and every number gets an error bar. It is a recipe you can reuse for any large body of audio or text.</p>
+
+<h2>The problem in one table</h2>
+<div class="tablewrap"><table>
+<tr><th>approach</th><th>cost</th><th>what you get</th></tr>
+<tr><td>Humans code every minute</td><td>~18,000 minutes of listening</td><td>gold standard, out of reach</td></tr>
+<tr><td>A language model codes every minute</td><td>~15 million tokens, more than a week of a personal subscription</td><td>good, but too expensive here</td></tr>
+<tr><td>Keyword search</td><td>free</td><td>misses a third of the risk talk (see step 3)</td></tr>
+<tr><td><b>Small free classifier + random sample coded by a language model</b></td><td><b>~1 million tokens</b></td><td><b>unbiased estimates with error bars</b></td></tr>
+</table></div>
+
+<h2>The recipe</h2>
+
+<div class="step"><div class="n">1</div><div><b>Write the codebook first.</b> One page that says what counts: talk about risks, harms or safety of AI, or about governing them, in five kinds (existential risk, technical safety research, misuse, societal harms, governance), and what does not count (product, business and research news without a risk angle). The coder marks every sentence, not just whole minutes, so we can measure talking <i>time</i>. The codebook is fixed before any numbers are seen; changing it means coding again.</div></div>
+
+<div class="step"><div class="n">2</div><div><b>Pick the coder by testing it, not by its reputation.</b> We gave the same 100 randomly chosen minutes to seven setups and compared each with the strongest model available (Claude Opus) as the reference.
+<div class="tablewrap"><table id="evaltab"></table></div>
+The cheapest model, Claude Haiku without its "thinking" step, was as good as models costing four times more on the question that matters (how much risk talk), so it does the coding. A Google model (Gemini Flash) was even better and free, but its quota ran out after about 40 calls. The weak spot of every cheap coder is tone: they agree with the reference on only 60–85% of minutes.</div></div>
+
+<div class="step"><div class="n">3</div><div><b>Try the cheapest thing and measure how it fails.</b> A keyword search (words like safety, risk, regulation, bias, deepfake) would skip two thirds of the minutes, but it misses 35% of the risk talk the coder finds. It fails most on 2020-style talk about surveillance, privacy and research ethics, which uses ordinary words. A keyword filter would therefore make the early years look calmer than they were: a bias that changes over time, the worst kind for a trend study.</div></div>
+
+<div class="step"><div class="n">4</div><div><b>Let the big model teach a small one.</b> The coder's labels for <span id="trainEp"></span> whole episodes (<span id="trainSeg"></span> sentences, of which <span id="trainShare"></span> are risk talk) become training data for a small classifier that runs free on a laptop in two minutes. It looks at each sentence together with the one before and after, as a bag of <span id="trainFeat"></span> words and two-word phrases, and learns a weight for each (a logistic regression, a 1950s statistical workhorse). We also tried a modern "embedding" model that represents meaning instead of words: it was not better and took an hour.
+<div class="box"><b>What the classifier learned.</b> Words that push a sentence towards "risk talk":<div class="words pos" id="pos"></div>and away from it:<div class="words neg" id="neg"></div>
+<div class="note">Read these with care: "china", "trump" or a model name are risk words only because the hosts tend to talk about them in a risk or policy frame. The classifier learns the show's habits, not a definition.</div></div></div></div>
+
+<div class="step"><div class="n">5</div><div><b>Test it the honest way: on episodes it has never seen.</b> The training episodes are split into eight groups; each group is predicted by a model trained on the other seven ("cross-fitting"). Testing on random sentences instead would let the model recognise an episode it already saw and look better than it is.
+<div class="tablewrap"><table id="cltab"></table></div>
+<div class="chartbox"><b>Classifier vs coder, per episode (held out)</b><div class="note">Each dot is one episode: the coder's share of risk talk (x) and the classifier's estimate (y). On the diagonal = perfect.</div><div class="h"><canvas id="c1"></canvas></div></div>
+On its own the classifier is not good enough to publish: it is off by about <span id="maeQ"></span> points per quarter on average.</div></div>
+
+<div class="step"><div class="n">6</div><div><b>Fix it with a random sample: the difference estimator.</b> In every quarter, 50 minutes are drawn at random (fixed seed, so anyone can draw the same ones) and coded by the language model. For those 50 minutes we know both the classifier's guess and the coder's answer, so we know how wrong the classifier is in that quarter <i>on average</i>. The estimate for the quarter is the classifier's total for all minutes plus that average error times the number of minutes.
+<div class="box"><b>In one line:</b> estimate = (classifier's guess for everything) + (average correction measured on a random sample) × (number of minutes).<br><span class="note">This is a standard survey-statistics tool (Cochran, 1977; Särndal et al., 1992), recently rediscovered in machine learning as "prediction-powered inference" (Angelopoulos et al., 2023). Because the sample is random, the result is unbiased however poor the classifier is; a better classifier only narrows the error bar.</span></div>
+<div class="chartbox"><b>What the correction does</b><div class="note">Per quarter: the classifier alone (grey) and the corrected estimate with its 95% interval (orange). The classifier is consistently too low; the sample lifts it by about <span id="gap"></span> points.</div><div class="h"><canvas id="c2"></canvas></div></div>
+Here the classifier narrows the error bars by about <span id="seRed"></span> compared with using the sample alone: the same precision as a sample about <span id="seEq"></span> larger.</div></div>
+
+<div class="step"><div class="n">7</div><div><b>Check the coder against itself: we found a context effect.</b> <span id="ctx"></span> This is a known problem in human content analysis too: a passage read in isolation looks different from the same passage heard in its conversation. What we did about it: every sampled minute is coded the same way, so comparisons between years stay fair, and we report the absolute level as setup-dependent. A human check, and a coder that sees the minutes before and after, are the natural next steps.</div></div>
+
+<div class="step"><div class="n">8</div><div><b>Report error bars and limits with every number.</b> Each quarter: ±10 points (95% interval). A year: about ±5. The two eras before and after ChatGPT: about ±3. Limits that no statistics can fix: no speaker labels, a host change at the same time as ChatGPT, and a coder that is itself a model. These are spelled out on <a href="trend.html">The finding</a>.</div></div>
+
+<h2>Reuse it</h2>
+<ul class="ins">
+<li><b>You need:</b> transcripts (Whisper runs on a laptop at ~14× real time), a one-page codebook, access to any language model for a few thousand passages, and a free classifier (scikit-learn).</li>
+<li><b>Budget:</b> about 50 coded passages per period you want to compare, plus a few thousand coded passages to train the classifier (they can come from the first periods you code).</li>
+<li><b>Always:</b> test the coder against a stronger reference (or humans) before you trust it; test the classifier on whole held-out units; draw the sample at random with a recorded seed; keep the coding setup identical for every sampled passage.</li>
+<li><b>Code:</b> <a href="https://github.com/JCA374/last-week-in-ai-analysis/tree/main/analysis">analysis/</a> on GitHub: <code>label.py</code> (codebook and coder), <code>model_eval.py</code> (coder test), <code>local_model.py</code> and <code>method_stats.py</code> (classifier), <code>estimate.py</code> (sample and estimator).</li>
+</ul>
+</main><script src="app.js"></script><script>
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const P=(x,d=0)=>(x*100).toFixed(d)+"%";
+(async()=>{await frame();Chart.defaults.color=css("--mute");Chart.defaults.font.family="system-ui";
+const m=await J("method"),e=await J("estimates");const cl=m.classifier,cx=m.context,ev=m.model_eval;
+const names={reference:"Claude Opus (reference)",gemini_flash_low:"Gemini Flash",gemini_flash_low_2:"Gemini Flash, 2nd run",sonnet:"Claude Sonnet",haiku_think:"Claude Haiku + thinking",haiku:"Claude Haiku (chosen)",haiku_2:"Claude Haiku, 2nd run"};
+document.getElementById("evaltab").innerHTML=`<tr><th>coder</th><th class="r">same yes/no per minute</th><th class="r">total risk time vs reference</th><th class="r">tone agrees</th><th class="r">list price per 100 min</th></tr>`+
+Object.keys(names).filter(k=>ev[k]&&k!=="reference").map(k=>{const a=ev[k].all;return `<tr><td>${names[k]}</td><td class="r num">${P(a.chunk_agreement)}</td><td class="r num">${a.safety_seconds_ratio.toFixed(2)}×</td><td class="r num">${P(a.stance_agreement)}</td><td class="r num">${k.startsWith("gemini")?"free (quota)":"$"+ev[k].cost.usd_per_100_chunks.toFixed(2)}</td></tr>`}).join("")+`<tr><td>${names.reference}</td><td class="r">–</td><td class="r">1</td><td class="r">–</td><td class="r num">$${ev.reference.cost.usd_per_100_chunks.toFixed(2)}</td></tr>`;
+trainEp.textContent=cl.train.episodes;trainSeg.textContent=cl.train.segments.toLocaleString("en");trainShare.textContent=P(cl.train.safety_share);trainFeat.textContent=cl.train.features.toLocaleString("en");
+pos.innerHTML=cl.top_safety_words.slice(0,24).map(w=>`<span>${w[0]}</span>`).join("");neg.innerHTML=cl.top_other_words.slice(0,16).map(w=>`<span>${w[0]}</span>`).join("");
+const s=cl.segment_level.all;
+document.getElementById("cltab").innerHTML=`<tr><th>held-out test</th><th class="r">result</th><th>what it means</th></tr>
+<tr><td>Single sentences: precision</td><td class="r num">${P(s.precision)}</td><td>of the sentences it calls risk talk, this many are</td></tr>
+<tr><td>Single sentences: recall</td><td class="r num">${P(s.recall)}</td><td>of the real risk talk, it finds this much</td></tr>
+<tr><td>Per episode: correlation with the coder</td><td class="r num">${cl.per_episode.corr.toFixed(2)}</td><td>it ranks episodes roughly right</td></tr>
+<tr><td>Per episode: average error</td><td class="r num">${(cl.per_episode.mae*100).toFixed(0)} points</td><td>too rough to report per episode</td></tr>
+<tr><td>Per quarter: average error</td><td class="r num">${(cl.per_quarter.mae*100).toFixed(1)} points</td><td>errors partly cancel out when pooled</td></tr>`;
+maeQ.textContent=(cl.per_quarter.mae*100).toFixed(1);
+new Chart(c1,{type:"scatter",data:{datasets:[{label:"episode",data:cl.per_episode.points.map(p=>({x:p[0],y:p[1]})),backgroundColor:css("--c2")+"aa"},{type:"line",label:"perfect",data:[{x:0,y:0},{x:1,y:1}],borderColor:css("--mute"),borderDash:[4,4],pointRadius:0}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{min:0,max:1,title:{display:true,text:"coder"},ticks:{callback:v=>P(v)}},y:{min:0,max:1,title:{display:true,text:"classifier"},ticks:{callback:v=>P(v)}}}}});
+const Q=e.quarters.filter(q=>q.share!=null);const qs=Q.map(q=>q.quarter);
+const whisk={id:"w",afterDatasetsDraw(c){const g=c.ctx,y=c.scales.y,ds=c.data.datasets[1],me=c.getDatasetMeta(1);g.save();g.strokeStyle=ds.borderColor;me.data.forEach((pt,j)=>{const ci=Q[j].ci;g.beginPath();g.moveTo(pt.x,y.getPixelForValue(ci[0]));g.lineTo(pt.x,y.getPixelForValue(ci[1]));g.stroke()});g.restore()}};
+new Chart(c2,{type:"line",plugins:[whisk],data:{labels:qs,datasets:[{label:"classifier alone",data:Q.map(q=>q.classifier_only),borderColor:css("--mute"),backgroundColor:css("--mute"),pointRadius:2},{label:"corrected (95% CI)",data:Q.map(q=>q.share),borderColor:css("--c1"),backgroundColor:css("--c1"),showLine:false,pointRadius:4}]},options:{maintainAspectRatio:false,scales:{y:{min:0,max:1,ticks:{callback:v=>P(v)}},x:{ticks:{maxRotation:90,autoSkip:true}}}}});
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;const r=avg(Q.filter(q=>q.se_without_classifier).map(q=>q.se/q.se_without_classifier));
+gap.textContent=(avg(Q.map(q=>q.share-q.classifier_only))*100).toFixed(0);seRed.textContent=P(1-r);seEq.textContent=P(1/(r*r)-1);
+ctx.innerHTML=cx?`The same ${cx.n} minutes were coded twice by the same model: once inside their whole episode, in order, and once on their own, mixed with minutes from other episodes. In context it found ${P(cx.in_context)} risk talk; out of context ${P(cx.out_of_context)}, ${(cx.diff*100).toFixed(0)} points more (standard error ${(cx.se*100).toFixed(1)}). The two codings agree on ${P(cx.agreement)} of minutes; when they differ, it is almost always the out-of-context coding that sees risk (${P(cx.only_out)} of minutes against ${P(cx.only_in)}).`:"";})();
+</script></body></html>
