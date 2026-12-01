@@ -1,0 +1,5 @@
+["Share of talk on AI risk, harms or governance: 44.4% before ChatGPT (95% CI 41.2-47.6), 44.0% after (41.3-46.8); no trend over 28 quarters",
+ "Mix flipped: societal harms 30% -> 6% of talk; alignment research 2% -> 16%; existential risk 0.9% -> 7.8%; governance ~18-19% and misuse ~10% steady",
+ "Risk minutes per episode 13 -> 42 as episodes grew from ~30 to ~95 minutes; concerned tone 48% -> 38% of risk talk, plain reporting 12% -> 25%",
+ "Method: random sample of 50 minutes per quarter (1,389 total) coded by Claude Haiku, corrected with a free local classifier (difference estimator); coder checked against Claude Opus",
+ "Limits: no speaker labels; host line-up changed at the same time as ChatGPT"]
