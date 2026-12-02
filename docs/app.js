@@ -17,7 +17,7 @@ async function frame(){
   <span>Quarter summaries <b>${s.quarters_with_summary}/${s.quarters_total}</b></span>
   ${t.eta_hours!=null?`<span>Whisper ETA <b>${t.eta_hours<48?t.eta_hours.toFixed(0)+" h":(t.eta_hours/24).toFixed(1)+" days"}</b></span>`:""}
   <span>Updated <b>${ago(s.updated)}</b></span></div></div>`;
-  if((Date.now()-new Date(s.updated))/60000>60){const d=document.createElement("div");d.className="stale";
+  if(t.episodes_done<t.episodes_total&&(Date.now()-new Date(s.updated))/60000>60){const d=document.createElement("div");d.className="stale";
     d.textContent="This site has not updated for over an hour: the publish loop may have stopped.";document.body.prepend(d)}
   return s;
 }
