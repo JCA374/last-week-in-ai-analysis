@@ -37,7 +37,6 @@ function show(){const q=Q.find(x=>x.quarter===sel);history.replaceState(null,"",
 qp.innerHTML=Q.map(x=>`<button class="${x.quarter===sel?"on":""}" data-q="${x.quarter}">${x.quarter}</button>`).join("");
 qh.textContent=q.quarter;qmeta.textContent=`${q.episodes} episode${q.episodes>1?"s":""}, ${q.hours} hours of talk, ${q.sample_labelled} randomly sampled minutes coded.`;
 share.innerHTML=bar("All safety & risk talk",[q.share,q.se],C[0]);
-cats.innerHTML=CATS.map(([k,l],i)=>bar(l,q.cats[k],null,C[i]).replace("null","")).join("");
 cats.innerHTML=CATS.map(([k,l],i)=>bar(l,q.cats[k]&&q.cats[k][0]!=null?q.cats[k]:null,null,C[i])).join("");
 stance.innerHTML=q.stance_of_safety?ST.map(([k,l],i)=>bar(l,q.stance_of_safety[k]&&q.stance_of_safety[k][0]!=null?q.stance_of_safety[k]:null,null,C[i])).join(""):"<p class='note'>No risk talk in the sample.</p>";
 const items=EX[sel]||[];const f=s=>`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}`;
