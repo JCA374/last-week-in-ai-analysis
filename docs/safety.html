@@ -1,43 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Safety & risk</title><link rel="stylesheet" href="style.css"><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script></head><body><header></header><main class="wrap">
-<h1>How they talk about AI safety and risk</h1>
-<p class="lede">Share of the hosts' (non-ad) talking time that is about the risks, harms or safety of AI, or about governing them, per quarter and per episode. <b>Provisional</b> while episodes are still being transcribed: quarters based on one episode can swing a lot.</p>
-<div class="chartbox"><b>Safety & risk share of talk</b><div class="note">Line: per quarter (all labelled episodes pooled). Dots: single episodes. Dashed lines: events.</div><div class="h"><canvas id="c1"></canvas></div></div>
-<div class="chartbox"><b>Which kind of risk</b><div class="note">Share of talk per category, per quarter. A passage can count in more than one category.</div><div class="h"><canvas id="c2"></canvas></div></div>
-<div class="chartbox"><b>The hosts' stance when safety comes up</b><div class="note">Minutes of safety talk by stance, as a share of all safety talk in the quarter.</div><div class="h"><canvas id="c3"></canvas></div></div>
-<div class="chartbox"><b>Minutes per episode</b><div class="note">Episodes grew from ~30 min to 2 h, so absolute minutes of safety talk grew more than the share.</div><div class="h"><canvas id="c4"></canvas></div></div>
-<div class="chartbox"><b>Cross-check: keyword counts</b><div class="note">Words like "safety", "risk", "danger" per 10,000 words, and category keyword lists. Independent of Claude's labels: if both move together, the trend is not an artefact of the labeller.</div><div class="h"><canvas id="c5"></canvas></div></div>
-<h2>Examples by episode</h2><p class="note">Claude's one-line paraphrases of safety passages, with the time in the episode. Pick an episode:</p>
-<select id="ep" style="max-width:100%;font-size:15px;padding:4px"></select><div id="ex" class="log"></div>
-<h2>How to read this</h2><ul class="ins">
-<li>"Safety & risk" is broad on purpose: existential risk, technical alignment & safety research, misuse & security, societal harms (bias, privacy, jobs, copyright…) and governance. The category chart separates them.</li>
-<li>The share is measured in seconds of speech, after removing ads. Dynamically inserted 2026 ads in old episodes (which often say "guardrails" and "governance") are removed first.</li>
-<li>No speaker labels: "stance" is how the conversation as a whole treats the risk, not a single host.</li>
-<li>The host line-up changed over the years, so a trend can reflect who is talking as much as what happened in AI.</li></ul>
-</main><script src="app.js"></script><script>
-const EVENTS=[["2022-11-30","ChatGPT"],["2023-03-29","Pause letter"],["2023-11-01","Bletchley summit"],["2023-11-17","OpenAI board crisis"],["2024-03-13","EU AI Act passed"],["2024-09-29","SB 1047 vetoed"],["2025-01-20","DeepSeek R1"]];
-const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const qdate=q=>{const [y,n]=q.split("-Q");return new Date(+y,(+n-1)*3+1,15)};
-const evPlugin={id:"ev",afterDraw(c){if(!c.options.events_on)return;const x=c.scales.x,a=c.chartArea,g=c.ctx;g.save();g.setLineDash([4,4]);g.strokeStyle=css("--mute");g.fillStyle=css("--mute");g.font="11px system-ui";
-EVENTS.forEach(([d,l],i)=>{const px=x.getPixelForValue(new Date(d));if(px<a.left||px>a.right)return;g.beginPath();g.moveTo(px,a.top);g.lineTo(px,a.bottom);g.stroke();g.save();g.translate(px+3,a.top+4);g.rotate(Math.PI/2);g.fillText(l,0,0);g.restore()});g.restore()}};
-Chart.register(evPlugin);
-const time={type:"linear",ticks:{callback:v=>new Date(v).getFullYear(),stepSize:365*864e5},grid:{color:css("--line")}};
-(async()=>{await frame();Chart.defaults.color=css("--mute");Chart.defaults.font.family="system-ui";
-const qs=(await J("quarters")).filter(q=>q.labelled&&q.safety_share!=null);const eps=(await J("episodes")).filter(e=>e.labelled>=.95);
-const X=q=>+qdate(q.quarter);const C=["--c1","--c2","--c3","--c4","--c5"].map(css);
-const pctAxis={ticks:{callback:v=>(v*100).toFixed(0)+"%"},beginAtZero:true,grid:{color:css("--line")}};
-new Chart(c1,{type:"scatter",data:{datasets:[{type:"line",label:"Quarter",data:qs.map(q=>({x:X(q),y:q.safety_share})),borderColor:C[0],backgroundColor:C[0],tension:.25},
-{label:"Episode",data:eps.map(e=>({x:+new Date(e.date),y:e.safety_share,t:e.title})),backgroundColor:C[1]+"88",pointRadius:3}]},
-options:{events_on:1,maintainAspectRatio:false,scales:{x:time,y:pctAxis},plugins:{tooltip:{callbacks:{label:c=>(c.raw.t?c.raw.t+": ":"")+(c.raw.y*100).toFixed(1)+"%"}}}}});
-const cats=["x_risk","alignment_research","misuse_security","societal_harms","governance_policy"],names=["Existential / catastrophic","Alignment & safety research","Misuse & security","Societal harms","Governance & policy"];
-new Chart(c2,{type:"line",data:{datasets:cats.map((k,i)=>({label:names[i],data:qs.map(q=>({x:X(q),y:q.cat_share[k]})),borderColor:C[i],backgroundColor:C[i],tension:.25}))},options:{events_on:1,maintainAspectRatio:false,scales:{x:time,y:pctAxis}}});
-const st=["concerned","balanced","neutral_report","skeptical"],sn=["Concerned","Balanced","Just reporting","Skeptical of risk"];
-new Chart(c3,{type:"bar",data:{labels:qs.map(q=>q.quarter),datasets:st.map((k,i)=>({label:sn[i],data:qs.map(q=>{const t=st.reduce((a,s)=>a+q.stance_minutes[s],0);return t?q.stance_minutes[k]/t:0}),backgroundColor:C[i]}))},options:{maintainAspectRatio:false,scales:{x:{stacked:true},y:{...pctAxis,stacked:true,max:1}}}});
-new Chart(c4,{type:"line",data:{datasets:[{label:"Episode length (min)",data:qs.map(q=>({x:X(q),y:q.minutes_per_episode})),borderColor:C[1],backgroundColor:C[1]},{label:"Safety talk (min)",data:qs.map(q=>({x:X(q),y:q.safety_minutes_per_episode})),borderColor:C[0],backgroundColor:C[0]}]},options:{events_on:1,maintainAspectRatio:false,scales:{x:time,y:{beginAtZero:true}}}});
-const lk=["safety_word",...cats],ln=["safety / risk / danger",...names];
-new Chart(c5,{type:"line",data:{datasets:lk.map((k,i)=>({label:ln[i],data:qs.map(q=>({x:X(q),y:q.lexicon_per_10k[k]})),borderColor:i?C[i-1]:css("--ink"),backgroundColor:i?C[i-1]:css("--ink"),borderDash:i?[]:[6,3],tension:.25}))},options:{events_on:1,maintainAspectRatio:false,scales:{x:time,y:{beginAtZero:true,title:{display:true,text:"per 10k words"}}}}});
-const sel=document.getElementById("ep");const sorted=eps.slice().sort((a,b)=>b.date.localeCompare(a.date));
-sel.innerHTML=sorted.map((e,i)=>`<option value="${i}">${e.date} · ${esc(e.title)} (${pct(e.safety_share)})</option>`).join("");
-const show=()=>{const e=sorted[sel.value];const f=s=>{const m=Math.floor(s/60);return Math.floor(m/60)+":"+String(m%60).padStart(2,"0")};
-document.getElementById("ex").innerHTML=e.safety_summaries.map(([t,s,stn,c])=>`<div class="ev insight"><div class="t">${f(t)} · ${stn} · ${c.join(", ")}</div><div>${esc(s)}</div></div>`).join("")||"<p class='note'>No safety passages in this episode.</p>"};
-sel.onchange=show;if(sorted.length)show();})();
-</script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Safety & risk (retired)</title><link rel="stylesheet" href="style.css"></head><body><header></header><main class="wrap">
+<h1>This page has moved</h1>
+<p class="lede">The early charts on this page were based on the first 52 fully coded episodes and on a coding setup that we later corrected. The final, corrected results, with error bars for every quarter, are on <a href="trend.html">The finding</a>. How they were measured is on <a href="method.html">Method</a>.</p>
+</main><script src="app.js"></script><script>frame()</script></body></html>
