@@ -125,6 +125,9 @@ def main():
     method = dict(classifier=jload(ROOT / "data" / "method.json", None), context=jload(ROOT / "data" / "context_effect.json", None),
                   model_eval=jload(ROOT / "data" / "model_eval" / "report.json", None))
     (OUT / "method.json").write_text(json.dumps(method))
+    ex = jload(ROOT / "data" / "examples.json", None)
+    if ex:
+        (OUT / "examples.json").write_text(json.dumps(ex))
     for name, obj in (("status", status), ("quarters", quarters), ("episodes", eps), ("log", events(feed)[:500])):
         (OUT / f"{name}.json").write_text(json.dumps(obj))
     return status

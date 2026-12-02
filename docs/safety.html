@@ -1,5 +1,47 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Safety & risk (retired)</title><link rel="stylesheet" href="style.css"></head><body><header></header><main class="wrap">
-<h1>This page has moved</h1>
-<p class="lede">The early charts on this page were based on the first 52 fully coded episodes and on a coding setup that we later corrected. The final, corrected results, with error bars for every quarter, are on <a href="trend.html">The finding</a>. How they were measured is on <a href="method.html">Method</a>.</p>
-</main><script src="app.js"></script><script>frame()</script></body></html>
+<title>Safety & risk</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+.qpick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.qpick button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 10px;cursor:pointer;font-variant-numeric:tabular-nums}
+.qpick button.on{background:var(--ink);color:var(--bg)}
+.row{display:grid;grid-template-columns:minmax(150px,220px) 1fr 70px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.bar{position:relative;height:14px;background:var(--bar);border-radius:4px}.bar .f{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.bar .ci{position:absolute;top:-3px;bottom:-3px;border-left:2px solid var(--ink);border-right:2px solid var(--ink);opacity:.45}
+.v{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:520px){.row{grid-template-columns:1fr 60px}.row .lab{grid-column:1/-1}}
+.ex{border-left:3px solid var(--line);padding:6px 0 6px 12px;margin:8px 0}.ex .t{font-size:12px;color:var(--mute)}
+.ex.concerned{border-color:var(--c1)}.ex.balanced{border-color:var(--c2)}.ex.neutral_report{border-color:var(--c3)}.ex.skeptical{border-color:var(--c4)}
+</style></head><body><header></header><main class="wrap">
+<h1>Safety & risk, quarter by quarter</h1>
+<p class="lede">Pick a quarter to see how much of the talk was about AI safety and risk, which kinds, how the hosts sounded, and what was actually discussed. All numbers come from a random sample of 50 minutes per quarter, corrected with a free classifier (see <a href="method.html">Method</a>); the whiskers are 95% intervals. The big picture is on <a href="trend.html">The finding</a>.</p>
+<div class="qpick" id="qp"></div>
+<h2 id="qh"></h2><p class="note" id="qmeta"></p>
+<div id="share"></div>
+<h2>Which kinds of risk</h2><p class="note">Share of all talk in the quarter. A minute can count in more than one kind.</p><div id="cats"></div>
+<h2>How the hosts sounded</h2><p class="note">Share of the quarter's risk talk. Tone is the least reliable label (the coder agrees with a stronger model on about two thirds).</p><div id="stance"></div>
+<div class="chartbox"><b>The quarter in context</b><div class="note">Share of talk about risk in every quarter; the selected one is highlighted.</div><div class="h"><canvas id="c1"></canvas></div></div>
+<h2>What was discussed</h2><p class="note">The coder's own one-sentence paraphrase of each sampled minute that contains risk talk, with the episode and the time in it. Paraphrases, not quotes.</p><div id="ex"></div>
+</main><script src="app.js"></script><script>
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const P=(x,d=0)=>x==null?"–":(x*100).toFixed(d)+"%";
+const CATS=[["societal_harms","Societal harms (bias, surveillance…)"],["governance_policy","Governance & policy"],["alignment_research","Alignment & safety research"],["misuse_security","Misuse & security"],["x_risk","Existential / catastrophic"]];
+const ST=[["concerned","Concerned"],["balanced","Balanced"],["neutral_report","Just reporting"],["skeptical","Skeptical of the risk"]];
+const bar=(label,v,se,color,max=1)=>{if(!v)return`<div class="row"><span class="lab">${label}</span><div class="bar"></div><span class="v">–</span></div>`;const[x,s]=v,lo=Math.max(0,x-1.96*s),hi=Math.min(max,x+1.96*s);
+return `<div class="row"><span class="lab">${label}</span><div class="bar"><div class="f" style="width:${100*x/max}%;background:${color}"></div><div class="ci" style="left:${100*lo/max}%;width:${100*(hi-lo)/max}%"></div></div><span class="v">${P(x)}</span></div>`};
+(async()=>{await frame();Chart.defaults.color=css("--mute");
+const d=await J("estimates"),EX=await J("examples");const Q=d.quarters.filter(q=>q.share!=null);const C=["--c1","--c2","--c3","--c4","--c5"].map(css);
+let sel=location.hash.slice(1)||Q[Q.length-1].quarter;if(!Q.find(q=>q.quarter===sel))sel=Q[Q.length-1].quarter;
+const chart=new Chart(c1,{type:"bar",data:{labels:Q.map(q=>q.quarter),datasets:[{data:Q.map(q=>q.share),backgroundColor:Q.map(()=>C[1]+"66")}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}},onClick:(e,els)=>{if(els.length){sel=Q[els[0].index].quarter;show()}},scales:{y:{min:0,max:1,ticks:{callback:v=>P(v)}},x:{ticks:{maxRotation:90}}}}});
+function show(){const q=Q.find(x=>x.quarter===sel);history.replaceState(null,"","#"+sel);
+qp.innerHTML=Q.map(x=>`<button class="${x.quarter===sel?"on":""}" data-q="${x.quarter}">${x.quarter}</button>`).join("");
+qh.textContent=q.quarter;qmeta.textContent=`${q.episodes} episode${q.episodes>1?"s":""}, ${q.hours} hours of talk, ${q.sample_labelled} randomly sampled minutes coded.`;
+share.innerHTML=bar("All safety & risk talk",[q.share,q.se],C[0]);
+cats.innerHTML=CATS.map(([k,l],i)=>bar(l,q.cats[k],null,C[i]).replace("null","")).join("");
+cats.innerHTML=CATS.map(([k,l],i)=>bar(l,q.cats[k]&&q.cats[k][0]!=null?q.cats[k]:null,null,C[i])).join("");
+stance.innerHTML=q.stance_of_safety?ST.map(([k,l],i)=>bar(l,q.stance_of_safety[k]&&q.stance_of_safety[k][0]!=null?q.stance_of_safety[k]:null,null,C[i])).join(""):"<p class='note'>No risk talk in the sample.</p>";
+const items=EX[sel]||[];const f=s=>`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}`;
+ex.innerHTML=items.length?items.map(x=>`<div class="ex ${x.stance}"><div class="t">${x.date} · ${esc(x.title)} · at ${f(x.t)} · ${x.stance.replace("_"," ")} · ${x.cats.map(c=>c.replace("_"," ")).join(", ")}</div><div>${esc(x.summary)}</div></div>`).join(""):"<p class='note'>No sampled minute in this quarter contains risk talk.</p>";
+chart.data.datasets[0].backgroundColor=Q.map(x=>x.quarter===sel?C[0]:C[1]+"66");chart.update("none")}
+qp.onclick=e=>{if(e.target.dataset.q){sel=e.target.dataset.q;show()}};show();})();
+</script></body></html>

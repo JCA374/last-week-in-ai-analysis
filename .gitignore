@@ -9,3 +9,4 @@ run.lock
 bench/*.txt
 voice/*/audio/
 __pycache__/
+handcheck/
