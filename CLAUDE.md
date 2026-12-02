@@ -69,3 +69,13 @@ cd analysis && ../.venv/bin/python label.py --max-batches 2             # label 
   Restart the unit after any such edit.
 - Labelling stops at 90% of the 5-hour Claude session usage (`analysis/llm.py`, `data/claude_usage.json`);
   Gemini quota state is in `data/gemini_quota.json`.
+
+## State (2026-12-02)
+
+- All 301 episodes transcribed; the three systemd units are stopped (the site is static now; run `./publish.sh` by
+  hand after changes). Claude labelling is paused (`PAUSE_CLAUDE`).
+- Hand check: private Artifact https://claude.ai/artifact/LwK3ZUJH3R1WTfWuVWHxFA (db collection `answers`, docs
+  `m01`..`m50`, fields `amount` 0/.25/.5/.75/1 and `cats`). The key (which chunk each item is, in-context and
+  out-of-context codings) is `data/handcheck_key.json`; 25 items before ChatGPT, 25 after, from the 360
+  double-coded minutes. Not in git (transcript text).
+- `analysis/examples.py` -> Safety & risk tab (per-quarter paraphrases of sampled risk minutes).
